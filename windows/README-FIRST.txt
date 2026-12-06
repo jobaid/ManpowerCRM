@@ -45,6 +45,11 @@ No Docker and no technical setup needed.
    - Close Manpower CRM, copy the whole C:\ManpowerCRM folder to the new PC,
      and start ManpowerCRM.exe there. All data is in the "data" folder.
 
+9. UPDATE TO A NEW VERSION
+   - Close the Manpower CRM window.
+   - Double-click "Install-ManpowerCRM.bat" in C:\ManpowerCRM.
+     It downloads the newest version and keeps all your data and backups.
+
 TROUBLESHOOTING
    - "port 8080 is already in use": the CRM is already running; open
      http://localhost:8080 in your browser.

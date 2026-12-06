@@ -28,7 +28,11 @@ The **Windows package** is one ZIP file with everything inside: the CRM, its own
 
 **Developer: build the ZIP** (on a PC with Go, Node.js and PostgreSQL 16 installed): double-click `build-windows-package.bat`. It creates `release\ManpowerCRM-Windows.zip` (about 50 MB). Give that file to the client, for example through Google Drive or as a GitHub Release attachment. It is not stored in git.
 
-**Client: install and run.** The same steps are in `README-FIRST.txt` inside the ZIP.
+**Publish it on GitHub** (once per version): on github.com open the repository → **Releases → Draft a new release** → tag e.g. `v1.0.0` → attach **both** files from the `release` folder: `ManpowerCRM-Windows.zip` and `Install-ManpowerCRM.bat` → **Publish release**.
+
+**Client: get it from GitHub, the easiest way.** On the client PC, open **https://github.com/jobaid/ManpowerCRM/releases/latest** in a browser, download **`Install-ManpowerCRM.bat`** and double-click it ("Windows protected your PC" → **More info → Run anyway**). It downloads the latest ZIP, installs it to `C:\ManpowerCRM`, adds a **Manpower CRM** shortcut on the Desktop and starts the CRM. **To update later:** close the CRM and double-click `C:\ManpowerCRM\Install-ManpowerCRM.bat`. It installs the newest release and keeps all data and backups. The one-click download needs the repository to be **public**. For a private repository, the client signs in to GitHub, downloads the ZIP from the Releases page and extracts it as below.
+
+**Client: install manually from the ZIP.** The same steps are in `README-FIRST.txt` inside the ZIP.
 1. Right-click the ZIP → **Extract All…** → extract to `C:\ManpowerCRM` (not Desktop, Documents or OneDrive).
 2. Double-click **`ManpowerCRM.exe`**.
    - "Windows protected your PC" → **More info → Run anyway** (the program is not code-signed).

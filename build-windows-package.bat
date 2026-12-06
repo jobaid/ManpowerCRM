@@ -41,9 +41,13 @@ for %%f in (msvcp140.dll vcruntime140.dll vcruntime140_1.dll) do copy /y "%Syste
 echo [4/4] Adding helpers and creating the ZIP...
 copy /y "%ROOT%windows\*" "%OUT%\" >nul || goto :fail
 tar -a -c -f "%ROOT%release\ManpowerCRM-Windows.zip" -C "%ROOT%release" ManpowerCRM || goto :fail
+copy /y "%ROOT%windows\Install-ManpowerCRM.bat" "%ROOT%release\" >nul
 echo.
 echo Done:  %ROOT%release\ManpowerCRM-Windows.zip
-echo Give this ZIP to the client together with README-FIRST.txt (it is inside the ZIP too).
+echo.
+echo Publish: GitHub ^> Releases ^> Draft a new release ^> attach BOTH files from the release folder:
+echo   ManpowerCRM-Windows.zip  and  Install-ManpowerCRM.bat
+echo Keep PostgreSQL 16 on this build PC: client data folders are tied to that major version.
 exit /b 0
 
 :fail
