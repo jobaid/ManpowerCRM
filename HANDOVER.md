@@ -44,6 +44,69 @@ The database, uploaded files and settings are stored in Docker volumes (`pgdata`
 
 **Update to a new version:** `git pull` then `docker compose up -d --build`. Database changes are applied automatically on start.
 
+## 3a. Fresh Windows PC: step by step
+
+For a new Windows 10 (22H2) or Windows 11 64-bit PC with at least 8 GB RAM. Run the commands in **PowerShell**.
+
+**1. Turn on WSL (needed by Docker).** Open PowerShell **as Administrator**:
+```powershell
+wsl --install
+```
+Restart the PC when it finishes. If it says virtualization is disabled, enable *Intel VT-x / AMD-V (SVM)* in the BIOS/UEFI settings.
+
+**2. Install Git and Docker Desktop:**
+```powershell
+winget install -e --id Git.Git
+winget install -e --id Docker.DockerDesktop
+```
+Sign out and back in (or restart). Open **Docker Desktop**, accept the terms and wait until it shows *Engine running*. In Docker Desktop → **Settings → General**, tick **"Start Docker Desktop when you sign in"** so the CRM comes back after a reboot.
+
+> Docker Desktop is free for small businesses (under 250 employees **and** under USD 10 million annual revenue). Larger companies need a paid Docker subscription.
+
+**3. Get the code** (open a new PowerShell window so `git` is found):
+```powershell
+cd C:\
+git clone https://github.com/jobaid/ManpowerCRM.git
+cd C:\ManpowerCRM
+copy .env.example .env
+```
+
+**4. Create secrets and edit `.env`.** Run this twice to get two random values (letters and digits only, which keeps them safe inside the database address):
+```powershell
+$b = New-Object byte[] 24; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join ''
+```
+Then `notepad .env` and paste one value as `JWT_SECRET` and the other as `POSTGRES_PASSWORD`. Choose `APP_PORT` (keep `5173`, or `80`). Save the file and keep a copy of these values somewhere safe.
+
+**5. Start the CRM** (the first build takes 5–10 minutes):
+```powershell
+docker compose up -d --build
+docker compose ps        # db, backend and frontend should show "running" / "healthy"
+```
+
+**6. Open it.** On this PC: `http://localhost:5173`. For other PCs in the office, find this PC's address with `ipconfig` (IPv4 Address, e.g. `192.168.1.20`) and open `http://192.168.1.20:5173`. If other PCs cannot connect, allow the port in Windows Firewall (PowerShell as Administrator):
+```powershell
+New-NetFirewallRule -DisplayName "Manpower CRM" -Direction Inbound -Protocol TCP -LocalPort 5173 -Action Allow
+```
+Give this PC a fixed IP address (in your router) so the address does not change.
+
+**7. Finish setup:** follow the first-day checklist in section 4.
+
+**Update later:**
+```powershell
+cd C:\ManpowerCRM
+git pull
+docker compose up -d --build
+```
+
+**Backups on Windows** (use `cmd /c`: PowerShell's own `>` would write the backup in the wrong encoding and it could not be restored):
+```powershell
+cd C:\ManpowerCRM
+$d = Get-Date -Format yyyy-MM-dd
+cmd /c "docker compose exec -T db pg_dump -U manpower manpower > backup-$d.sql"
+docker run --rm -v manpowercrm_uploads:/data -v ${PWD}:/backup alpine tar czf /backup/uploads-$d.tgz -C /data .
+```
+Restore the database: `cmd /c "docker compose exec -T db psql -U manpower manpower < backup-FILE.sql"`. Copy backups to another disk or cloud storage. To automate them, run the two backup lines from a `.ps1` file with Windows **Task Scheduler** every night.
+
 ## 4. First-day checklist (do this before real use)
 
 - [ ] `.env` created with your own `JWT_SECRET` and `POSTGRES_PASSWORD` (step 3).
@@ -77,7 +140,7 @@ Open `http://localhost:5173`. The web app forwards `/api` and `/uploads` to the 
 
 ## 6. Backups
 
-Back up both the **database** and the **uploaded files**.
+Back up both the **database** and the **uploaded files**. On Windows use the commands in section 3a. On Linux/macOS:
 
 ```bash
 # database → file
