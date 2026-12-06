@@ -32,7 +32,7 @@ if errorlevel 1 (
   echo.
   echo  Download failed. Check the internet connection and try again.
   echo  If the GitHub project is private: download ManpowerCRM-Windows.zip
-  echo  from the Releases page in your browser and extract it to %DEST% instead.
+  echo  from the Releases page in your browser, then Extract All to C:\ instead.
   echo.
   pause
   exit /b 1
