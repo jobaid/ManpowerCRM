@@ -1,0 +1,18 @@
+# dependencies & build output
+node_modules/
+dist/
+*.tsbuildinfo
+
+# uploaded candidate files (personal data) and local env
+uploads/
+.env
+.env.*
+!.env.example
+
+# compiled binaries
+*.exe
+backend/server
+backend/backend
+
+# local tool data
+.claude/

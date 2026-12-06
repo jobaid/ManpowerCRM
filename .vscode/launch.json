@@ -1,0 +1,1 @@
+{"configurations":[{"args":[],"env":{"JWT_SECRET":"change-me-in-production","PORT":"8080"},"mode":"debug","name":"Go Backend","program":"${workspaceFolder}/backend","request":"launch","type":"go"}],"version":"0.2.0"}
