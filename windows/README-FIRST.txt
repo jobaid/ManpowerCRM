@@ -4,8 +4,9 @@ MANPOWER CRM - QUICK START (Windows 10 / 11)
 No Docker and no technical setup needed.
 
 1. INSTALL
-   - Right-click the ZIP file > "Extract All..." and extract it to:
-         C:\ManpowerCRM
+   - Right-click the ZIP file > "Extract All..." and change the folder to:
+         C:\
+     This creates the folder C:\ManpowerCRM with ManpowerCRM.exe inside.
      (Do NOT use Desktop, Documents or OneDrive folders.)
 
 2. START
