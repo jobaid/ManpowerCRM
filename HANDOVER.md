@@ -22,7 +22,27 @@ cd ManpowerCRM
 
 To get later updates: `git pull`.
 
-## 3. Install and run on a server (recommended: Docker)
+## 3. Install on Windows: easiest (no Docker, no commands)
+
+The **Windows package** is one ZIP file with everything inside: the CRM, its own database and the web app. Nothing else needs to be installed.
+
+**Developer: build the ZIP** (on a PC with Go, Node.js and PostgreSQL 16 installed): double-click `build-windows-package.bat`. It creates `release\ManpowerCRM-Windows.zip` (about 50 MB). Give that file to the client, for example through Google Drive or as a GitHub Release attachment. It is not stored in git.
+
+**Client: install and run.** The same steps are in `README-FIRST.txt` inside the ZIP.
+1. Right-click the ZIP → **Extract All…** → extract to `C:\ManpowerCRM` (not Desktop, Documents or OneDrive).
+2. Double-click **`ManpowerCRM.exe`**.
+   - "Windows protected your PC" → **More info → Run anyway** (the program is not code-signed).
+   - Windows Firewall → tick **Private networks** → **Allow** (lets other office PCs connect).
+3. The first start takes up to a minute. The browser opens at `http://localhost:8080`. **Keep the black window open**; closing it stops the CRM.
+4. Other office PCs open `http://<this PC's IP address>:8080`.
+5. Double-click **`Start with Windows.bat`** once so the CRM starts by itself at sign-in.
+6. **Backups:** double-click **`Backup.bat`**. Each run creates a dated folder in `backups` (database and uploaded files). Copy it to a USB drive or cloud storage. **Restore:** close the CRM, drag a backup folder onto **`Restore.bat`** and type `YES`.
+
+All data lives in `C:\ManpowerCRM\data` (database, uploads and the generated settings in `config.json`). To move to a new PC, close the CRM and copy the whole `C:\ManpowerCRM` folder. To install a new version, close the CRM, replace everything **except** the `data` and `backups` folders, and start it again. Database changes apply automatically.
+
+The secrets (`JWT_SECRET`, database password) are generated randomly on first run and stored in `data\config.json`. The database listens only on this PC (port 54329). To use a different web port, change `"port"` in `data\config.json`.
+
+## 3b. Install with Docker (servers, Linux, IT-managed setups)
 
 Requirements: a computer or server with **Docker Desktop** (Windows/macOS) or **Docker Engine + Compose** (Linux).
 
@@ -44,7 +64,7 @@ The database, uploaded files and settings are stored in Docker volumes (`pgdata`
 
 **Update to a new version:** `git pull` then `docker compose up -d --build`. Database changes are applied automatically on start.
 
-## 3a. Fresh Windows PC: step by step
+## 3c. Docker on a fresh Windows PC (only if you prefer Docker over the package in section 3)
 
 For a new Windows 10 (22H2) or Windows 11 64-bit PC with at least 8 GB RAM. Run the commands in **PowerShell**.
 
@@ -109,7 +129,7 @@ Restore the database: `cmd /c "docker compose exec -T db psql -U manpower manpow
 
 ## 4. First-day checklist (do this before real use)
 
-- [ ] `.env` created with your own `JWT_SECRET` and `POSTGRES_PASSWORD` (step 3).
+- [ ] Docker setups only: `.env` created with your own `JWT_SECRET` and `POSTGRES_PASSWORD` (section 3b). The Windows package generates these itself.
 - [ ] Log in as `admin@manpower.local` / `admin123`, open **Settings → My account** and change the email and password.
 - [ ] Do the same for `hr@manpower.local` and `accounts@manpower.local` (log in as each), or stop using them.
 - [ ] **Settings → Agency profile**: upload your logo and enter agency name, licence number, address, phone and email. These appear on every invoice, estimate and report.

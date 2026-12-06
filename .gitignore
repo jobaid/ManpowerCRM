@@ -16,3 +16,8 @@ backend/backend
 
 # local tool data
 .claude/
+
+# Windows client package (built by build-windows-package.bat)
+release/
+data/
+backups/

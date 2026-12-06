@@ -14,10 +14,13 @@ import (
 	"net/http"
 	"net/mail"
 	"os"
+	"os/signal"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/gin-contrib/cors"
@@ -125,19 +128,58 @@ var uploadDir string
 // ---------- Main ----------
 func main() {
 	ctx := context.Background()
-	dsn := os.Getenv("DATABASE_URL")
-	if dsn == "" {
-		log.Fatal("DATABASE_URL is required")
+	base := appDir()
+	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "restore") {
+		var err error
+		if os.Args[1] == "backup" {
+			err = runBackup(base)
+		} else if len(os.Args) > 2 {
+			err = runRestore(base, os.Args[2])
+		} else {
+			err = errors.New("drag a backup folder onto Restore.bat")
+		}
+		if err != nil {
+			fatalPause(err)
+		}
+		return
 	}
+
+	// Windows package (no DATABASE_URL, bundled PostgreSQL): everything is set up automatically.
+	dsn := os.Getenv("DATABASE_URL")
+	packaged := false
+	stopDB := func() {}
+	if dsn == "" {
+		var cfg localConfig
+		var ok bool
+		if dsn, cfg, stopDB, ok = bundledSetup(ctx, base); !ok {
+			log.Fatal("DATABASE_URL is required")
+		}
+		packaged = true
+		os.Setenv("PORT", env("PORT", cfg.Port))
+		os.Setenv("JWT_SECRET", env("JWT_SECRET", cfg.JWTSecret))
+		os.Setenv("UPLOAD_DIR", env("UPLOAD_DIR", filepath.Join(base, "data", "uploads")))
+		gin.SetMode(gin.ReleaseMode)
+	}
+	// Stop the bundled database cleanly on Ctrl+C or when the window is closed (Windows sends SIGTERM).
+	quit := make(chan os.Signal, 1)
+	signal.Notify(quit, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		<-quit
+		log.Println("Shutting down...")
+		stopDB()
+		os.Exit(0)
+	}()
 	var err error
 	if db, err = pgxpool.New(ctx, dsn); err != nil {
 		log.Fatal("postgres: ", err)
 	}
 	if err := db.Ping(ctx); err != nil {
+		stopDB()
 		log.Fatal("postgres ping: ", err)
 	}
 	if err := runMigrations(ctx); err != nil {
-		log.Fatal("migrations: ", err)
+		stopDB()
+		fatalPause(fmt.Errorf("migrations: %w", err))
 	}
 	uploadDir = env("UPLOAD_DIR", "uploads")
 	if err := os.MkdirAll(uploadDir, 0o755); err != nil {
@@ -794,11 +836,59 @@ func main() {
 		w.Flush()
 	})
 
-	port := env("PORT", "8080")
-	log.Println("Manpower API listening on :" + port + "  (login: admin@manpower.local / admin123)")
-	if err := r.Run(":" + port); err != nil {
-		log.Fatal(err)
+	// Web app: served from ./web when present (Windows package); SPA routes fall back to index.html.
+	webDir := filepath.Join(base, "web")
+	if _, err := os.Stat(filepath.Join(webDir, "index.html")); err == nil {
+		r.NoRoute(func(c *gin.Context) {
+			p := c.Request.URL.Path
+			if strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/uploads/") {
+				c.JSON(404, gin.H{"error": "not found"})
+				return
+			}
+			file := filepath.Join(webDir, filepath.FromSlash(path.Clean("/"+p))) // Clean keeps it inside webDir
+			if fi, err := os.Stat(file); err == nil && !fi.IsDir() {
+				if strings.HasPrefix(p, "/assets/") {
+					c.Header("Cache-Control", "public, max-age=31536000, immutable")
+				}
+				c.File(file)
+				return
+			}
+			c.Header("Cache-Control", "no-cache")
+			c.File(filepath.Join(webDir, "index.html"))
+		})
 	}
+
+	port := env("PORT", "8080")
+	if packaged {
+		url := "http://localhost:" + port
+		fmt.Printf(`
+  Manpower CRM is running.
+  This PC:     %s
+  Other PCs:   http://<this PC's IP address>:%s
+  First login: admin@manpower.local / admin123 (change it in Settings)
+
+  Keep this window open while using the CRM. Close it to stop.
+
+`, url, port)
+		if !hasArg("--no-browser") {
+			go func() { time.Sleep(time.Second); openBrowser(url) }()
+		}
+	} else {
+		log.Println("Manpower API listening on :" + port + "  (login: admin@manpower.local / admin123)")
+	}
+	if err := r.Run(":" + port); err != nil {
+		stopDB()
+		fatalPause(err)
+	}
+}
+
+func hasArg(a string) bool {
+	for _, x := range os.Args[1:] {
+		if x == a {
+			return true
+		}
+	}
+	return false
 }
 
 // ---------- DB helpers ----------

@@ -2,6 +2,8 @@
 
 > **Taking over this project?** Start with [HANDOVER.md](HANDOVER.md): install, security checklist, backups.
 
+> **Windows client, no Docker:** run `build-windows-package.bat` to make `release\ManpowerCRM-Windows.zip`. The client extracts it and double-clicks `ManpowerCRM.exe`. See HANDOVER.md section 3.
+
 React + Go + PostgreSQL + Docker web application for an overseas manpower recruitment agency.
 
 ## Modules
