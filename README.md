@@ -1,5 +1,7 @@
 # Manpower Recruitment Management System
 
+> **Taking over this project?** Start with [HANDOVER.md](HANDOVER.md): install, security checklist, backups.
+
 React + Go + PostgreSQL + Docker web application for an overseas manpower recruitment agency.
 
 ## Modules
@@ -36,8 +38,9 @@ Or use VS Code: `Terminal → Run Task → Backend: go run` and `Frontend: npm r
 
 ## Run with Docker (full stack incl. PostgreSQL)
 ```bash
-docker compose up --build
-# Frontend http://localhost:5173 | Backend http://localhost:8080 | PostgreSQL localhost:5432
+cp .env.example .env   # then set JWT_SECRET, POSTGRES_PASSWORD, APP_PORT
+docker compose up -d --build
+# App: http://<server>:5173 (APP_PORT). API and database are reachable only from the server itself.
 ```
 The backend applies every `backend/migrations/*.sql` file (idempotent) on each start. Uploaded files live in the `uploads` Docker volume (`UPLOAD_DIR`).
 

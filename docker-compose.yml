@@ -1,11 +1,13 @@
+# Settings come from a .env file next to this file (copy .env.example to .env and edit it).
 services:
   db:
     image: postgres:16-alpine
+    restart: unless-stopped
     environment:
       POSTGRES_USER: manpower
-      POSTGRES_PASSWORD: manpower123
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-manpower123}
       POSTGRES_DB: manpower
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]   # reachable only from this machine
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -15,12 +17,14 @@ services:
       retries: 10
   backend:
     build: ./backend
+    restart: unless-stopped
     environment:
       PORT: "8080"
-      JWT_SECRET: "change-me-in-production"
-      DATABASE_URL: "postgres://manpower:manpower123@db:5432/manpower?sslmode=disable"
+      GIN_MODE: release
+      JWT_SECRET: ${JWT_SECRET:-change-me-in-production}
+      DATABASE_URL: "postgres://manpower:${POSTGRES_PASSWORD:-manpower123}@db:5432/manpower?sslmode=disable"
       UPLOAD_DIR: "/app/uploads"
-    ports: ["8080:8080"]
+    ports: ["127.0.0.1:8080:8080"]   # the browser reaches the API through the frontend
     volumes:
       - uploads:/app/uploads
     depends_on:
@@ -28,7 +32,8 @@ services:
         condition: service_healthy
   frontend:
     build: ./frontend
-    ports: ["5173:80"]
+    restart: unless-stopped
+    ports: ["${APP_PORT:-5173}:80"]
     depends_on: [backend]
 volumes:
   pgdata:

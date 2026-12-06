@@ -144,6 +144,9 @@ func main() {
 		log.Fatal("upload dir: ", err)
 	}
 	secret := env("JWT_SECRET", "change-me-in-production")
+	if secret == "change-me-in-production" {
+		log.Println("WARNING: JWT_SECRET is the default value — set a long random JWT_SECRET before going live")
+	}
 
 	r := gin.Default()
 	r.Use(cors.New(cors.Config{

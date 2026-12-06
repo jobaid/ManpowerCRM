@@ -31,7 +31,9 @@ export function getCompany(): Promise<Company> {
 export function setCompanyCache(c: Company) { companyCache = Promise.resolve(c) }
 export type SearchHit = Candidate & { counts: Record<string, number> }
 
-const API = 'http://localhost:8080'
+// Same origin: Vite (dev/preview) and nginx (Docker) forward /api and /uploads to the backend,
+// so the app works from any computer on the network, not only the server itself.
+const API = ''
 let token = localStorage.getItem('token') || ''
 
 export function setToken(t: string) { token = t; localStorage.setItem('token', t) }
