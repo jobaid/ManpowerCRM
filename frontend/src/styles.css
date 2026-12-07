@@ -191,3 +191,6 @@ label.inline input { width: 160px; }
 input:disabled, textarea:disabled { background: #f4f6fb; color: #475069; }
 /* logo on printed documents */
 .doc-logo-img { height: 56px; max-width: 150px; object-fit: contain; flex: none; }
+.perm-table th, .perm-table td { text-align: center; padding: 7px 10px; }
+.perm-table th:first-child, .perm-table td:first-child { text-align: left; }
+.perm-table input[type=radio] { width: auto; accent-color: #257de0; }

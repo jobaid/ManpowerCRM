@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react'
-import { api, Company, errMsg, fileUrl, setCompanyCache, uploadDoc } from './api'
+import { api, Company, errMsg, fileUrl, setCompanyCache, uploadDoc, User } from './api'
 
-type User = { id: number; name: string; email: string; role: string }
 type Msg = { ok: boolean; text: string } | null
 const failText = errMsg
 

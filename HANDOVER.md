@@ -185,8 +185,11 @@ Keep backups off the server (another disk or cloud storage), and test a restore 
 ## 7. Users, roles and access
 
 - Logins are by email and password. Sessions last 24 hours.
-- Only the **Super Admin** can change the agency profile and logo. Every user can change their own email and password in Settings.
-- There is no screen yet to create new users. Add them directly in the database (ask your developer), or reuse the three seeded accounts.
+- **Users & Roles** (Super Admin only): add users, reset a user's password, switch a user off (they can no longer log in), and choose per function — Dashboard, Candidates, Grading, each processing step, HRM, Invoices, Receipts, Contra, Ledger, Reports — whether the user has **Off**, **View only** or **View & edit**.
+- Picking a role (HR/Operator, Accounts Officer, Viewer) fills in its usual access; any line can then be changed. You can also type your own role name.
+- A **Super Admin** always has full access, including Users & Roles and the agency profile/logo. You cannot switch off or demote your own account.
+- Changes apply straight away, also for users who are already logged in. The server checks every request, so hiding a menu is not the only protection.
+- Every user can change their own email and password in Settings → My account.
 
 ## 8. Where things live (for developers)
 
@@ -196,7 +199,7 @@ Keep backups off the server (another disk or cloud storage), and test a restore 
 | Windows package mode (bundled database, first-run setup, backup/restore, installer `setup` step) | `backend/bundled.go` |
 | Windows installer (wizard pages, shortcuts, firewall, update/uninstall) | `windows/ManpowerCRM.iss` |
 | Build the installer | `build-windows-package.bat` |
-| Database schema and changes | `backend/migrations/001–005_*.sql` (each runs once, tracked in `schema_migrations`) |
+| Database schema and changes | `backend/migrations/001–006_*.sql` (each runs once, tracked in `schema_migrations`) |
 | Main screens, candidate profile, module forms | `frontend/src/App.tsx` |
 | 360° dashboard and management report | `frontend/src/Insights.tsx` |
 | Invoice and estimate printing, letterhead | `frontend/src/PrintDoc.tsx` |

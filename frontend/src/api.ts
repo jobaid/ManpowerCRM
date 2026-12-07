@@ -29,6 +29,16 @@ export function getCompany(): Promise<Company> {
   return companyCache ??= req('/api/settings').catch(() => { companyCache = null; return COMPANY_DEFAULT })
 }
 export function setCompanyCache(c: Company) { companyCache = Promise.resolve(c) }
+// Access: page/module key -> 'view' | 'edit'; a missing key means no access. Super Admin always has full access.
+export type Perm = 'view' | 'edit'
+export type User = { id: number; name: string; email: string; role: string; permissions: Record<string, Perm>; is_active?: boolean }
+export const SUPER_ADMIN = 'Super Admin'
+export function can(u: User | null, key: string, level: Perm = 'view') {
+  if (!u) return false
+  if (u.role === SUPER_ADMIN) return true
+  const p = u.permissions?.[key]
+  return p === 'edit' || (level === 'view' && p === 'view')
+}
 export type SearchHit = Candidate & { counts: Record<string, number> }
 
 // Same origin: Vite (dev/preview) and nginx (Docker) forward /api and /uploads to the backend,
@@ -68,7 +78,10 @@ export const api = {
   records: (module: string) => req('/api/records?module=' + module),
   createRecord: (r: Partial<Rec>) => req('/api/records', { method: 'POST', body: JSON.stringify(r) }),
   deleteRecord: (module: string, id: number) => req(`/api/records/${module}/${id}`, { method: 'DELETE' }),
-  users: () => req('/api/users'),
+  me: (): Promise<User> => req('/api/me'),
+  users: (): Promise<User[]> => req('/api/users'),
+  createUser: (u: Partial<User> & { password?: string }) => req('/api/users', { method: 'POST', body: JSON.stringify(u) }),
+  updateUser: (id: number, u: Partial<User> & { password?: string }) => req(`/api/users/${id}`, { method: 'PUT', body: JSON.stringify(u) }),
   search: (params: Record<string, string>): Promise<SearchHit[]> => req('/api/search?' + new URLSearchParams(params)),
   profile: (id: number): Promise<Profile> => req(`/api/candidates/${id}/profile`),
   recordDocs: (module: string, id: number): Promise<Doc[]> => req(`/api/records/${module}/${id}/documents`),
