@@ -460,32 +460,27 @@ function CandTable({ rows, onAdvance, onEdit, onDelete, onOpen, showGrade, loadi
 
 function UsersPage() {
   const [users, setUsers] = useState<any[]>([])
-  useEffect(() => { api.users().then(setUsers).catch(() => setUsers([
-    { id: 1, name: 'Super Admin', email: 'admin@manpower.local', role: 'Super Admin' },
-    { id: 2, name: 'HR Operator', email: 'hr@manpower.local', role: 'HR/Operator' },
-    { id: 3, name: 'Accounts Officer', email: 'accounts@manpower.local', role: 'Accounts Officer' },
-  ])) }, [])
+  const [err, setErr] = useState('')
+  useEffect(() => { api.users().then(setUsers).catch(e => setErr(e instanceof TypeError ? 'Cannot reach the Manpower CRM server.' : errMsg(e))) }, [])
   return <><div className="topbar"><h2>Users & Roles</h2></div><div className="panel"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Permissions</th></tr></thead><tbody>
     {users.map(u => <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td><span className="badge">{u.role}</span></td><td className="muted">{u.role === 'Super Admin' ? 'All modules — full access' : u.role === 'Accounts Officer' ? 'Finance, Accounts, Reports' : 'Candidates, Processing, HRM'}</td></tr>)}
-  </tbody></table><p className="muted">Default login for all seeded users: password <b>admin123</b>. Role permissions are enforced by the Go API middleware.</p></div></>
+  </tbody></table>{err && <div className="error">{err}</div>}<p className="muted">Each user changes their own email and password in Settings → My account.</p></div></>
 }
 
 function Login({ onLogin }: { onLogin: (u: any) => void }) {
-  const [email, setEmail] = useState('admin@manpower.local')
-  const [password, setPassword] = useState('admin123')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
   const [err, setErr] = useState('')
   async function submit(e: React.FormEvent) {
     e.preventDefault()
     try { const d = await api.login(email, password); setToken(d.token); localStorage.setItem('user', JSON.stringify(d.user)); onLogin(d.user) }
-    catch { // demo login when backend is off
-      if (email === 'admin@manpower.local' && password === 'admin123') { const u = { id: 1, name: 'Super Admin', email, role: 'Super Admin' }; localStorage.setItem('user', JSON.stringify(u)); onLogin(u) }
-      else setErr('Invalid email or password. Use admin@manpower.local / admin123')
+    catch (e) {
+      setErr(e instanceof TypeError ? 'Cannot reach the Manpower CRM server. Make sure Manpower CRM is running on the main computer.' : 'Invalid email or password.')
     }
   }
   return <div className="login"><form className="box" onSubmit={submit}><h1>Manpower ERP</h1><p className="muted">Overseas Recruitment Management System</p>
-    <label>Email<input value={email} onChange={e => setEmail(e.target.value)} /></label>
-    <label>Password<input type="password" value={password} onChange={e => setPassword(e.target.value)} /></label>
+    <label>Email<input type="email" required autoFocus autoComplete="username" value={email} onChange={e => setEmail(e.target.value)} /></label>
+    <label>Password<input type="password" required autoComplete="current-password" value={password} onChange={e => setPassword(e.target.value)} /></label>
     {err && <div className="error">{err}</div>}
-    <button className="btn" style={{ width: '100%', marginTop: 16 }} type="submit">Login</button>
-    <p className="muted" style={{ marginTop: 12 }}>Demo: admin@manpower.local / admin123</p></form></div>
+    <button className="btn" style={{ width: '100%', marginTop: 16 }} type="submit">Login</button></form></div>
 }
