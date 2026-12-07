@@ -129,6 +129,18 @@ var uploadDir string
 func main() {
 	ctx := context.Background()
 	base := appDir()
+	if len(os.Args) > 2 && os.Args[1] == "setup" { // run hidden by the installer: never wait for a key press
+		logFile := filepath.Join(base, "data", "setup.log")
+		os.MkdirAll(filepath.Dir(logFile), 0o700)
+		if f, err := os.OpenFile(logFile, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600); err == nil {
+			log.SetOutput(io.MultiWriter(os.Stderr, f))
+		}
+		if err := runSetup(base, os.Args[2]); err != nil {
+			log.Println("ERROR:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) > 1 && (os.Args[1] == "backup" || os.Args[1] == "restore") {
 		var err error
 		if os.Args[1] == "backup" {
@@ -860,16 +872,20 @@ func main() {
 
 	port := env("PORT", "8080")
 	if packaged {
+		loginHint := "Log in with the administrator account created during installation."
+		if usesDefaultAdmin(ctx) {
+			loginHint = "First login: admin@manpower.local / admin123 (change it in Settings)"
+		}
 		url := "http://localhost:" + port
 		fmt.Printf(`
   Manpower CRM is running.
   This PC:     %s
   Other PCs:   http://<this PC's IP address>:%s
-  First login: admin@manpower.local / admin123 (change it in Settings)
+  %s
 
   Keep this window open while using the CRM. Close it to stop.
 
-`, url, port)
+`, url, port, loginHint)
 		if !hasArg("--no-browser") {
 			go func() { time.Sleep(time.Second); openBrowser(url) }()
 		}

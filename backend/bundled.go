@@ -5,6 +5,7 @@ package main
 // database in ./data, generates its secrets on first run and serves the web app from ./web.
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -15,13 +16,19 @@ import (
 	"io/fs"
 	"log"
 	"net"
+	"net/mail"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type localConfig struct {
@@ -70,15 +77,18 @@ func loadLocalConfig(base string) (localConfig, error) {
 		cfg.DBPassword = randomHex(24)
 	}
 	if cfg != before {
-		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return cfg, err
-		}
-		b, _ := json.MarshalIndent(cfg, "", "  ")
-		if err := os.WriteFile(path, b, 0o600); err != nil {
-			return cfg, err
-		}
+		return cfg, saveLocalConfig(base, cfg)
 	}
 	return cfg, nil
+}
+
+func saveLocalConfig(base string, cfg localConfig) error {
+	path := filepath.Join(base, "data", "config.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	b, _ := json.MarshalIndent(cfg, "", "  ")
+	return os.WriteFile(path, b, 0o600)
 }
 
 type bundledPG struct{ bin, data, logFile, port, password string }
@@ -149,7 +159,8 @@ func (p *bundledPG) stop() {
 }
 
 func (p *bundledPG) dsn(db string) string {
-	return fmt.Sprintf("postgres://manpower:%s@localhost:%s/%s?sslmode=disable", p.password, p.port, db)
+	u := url.URL{Scheme: "postgres", User: url.UserPassword("manpower", p.password), Host: "localhost:" + p.port, Path: "/" + db, RawQuery: "sslmode=disable"}
+	return u.String() // escapes any character the user put in the password
 }
 
 func (p *bundledPG) ensureDatabase(ctx context.Context) error {
@@ -329,3 +340,197 @@ func copyDir(src, dst string) error {
 		return out.Close()
 	})
 }
+
+// ---------- installer setup (ManpowerCRM-Setup.exe runs: ManpowerCRM.exe setup <file.json>) ----------
+
+type setupInput struct {
+	AdminName     string `json:"admin_name"`
+	AdminEmail    string `json:"admin_email"`
+	AdminPassword string `json:"admin_password"`
+	DBPassword    string `json:"db_password"`
+	Port          string `json:"port"`
+	RemoveSamples bool   `json:"remove_samples"`
+}
+
+// Seeded demo data (migration 002); removed when the installer's "empty database" option is chosen.
+var samplePassports = []string{"A01234567", "A07654321", "B01112223"}
+var sampleRecordTitles = []string{"Al Noor Recruitment — Demand #101", "Fatema Akter — HR Executive"}
+
+// runSetup creates or updates the database and applies the administrator account chosen in the installer.
+// Empty fields keep the current values (used when the installer updates an existing installation).
+func runSetup(base, file string) error {
+	b, err := os.ReadFile(file)
+	os.Remove(file) // holds passwords: delete straight away
+	if err != nil {
+		return err
+	}
+	var in setupInput
+	if err := json.Unmarshal(bytes.TrimPrefix(b, []byte("\xef\xbb\xbf")), &in); err != nil {
+		return fmt.Errorf("setup file: %w", err)
+	}
+	if err := in.validate(); err != nil {
+		return err
+	}
+	ctx := context.Background()
+	cfg, err := loadLocalConfig(base)
+	if err != nil {
+		return err
+	}
+	newDB := !fileExists(filepath.Join(base, "data", "pg", "PG_VERSION"))
+	if newDB && in.DBPassword != "" {
+		cfg.DBPassword = in.DBPassword // used by initdb below
+	}
+	if in.Port != "" {
+		cfg.Port = in.Port
+	}
+	if err := saveLocalConfig(base, cfg); err != nil {
+		return err
+	}
+	pg, ok := newBundledPG(base, cfg)
+	if !ok {
+		return errors.New("pgsql folder not found next to ManpowerCRM.exe")
+	}
+	started, err := pg.start()
+	if err != nil {
+		return err
+	}
+	if started {
+		defer pg.stop()
+	}
+	if err := pg.ensureDatabase(ctx); err != nil {
+		return err
+	}
+	if !newDB && in.DBPassword != "" && in.DBPassword != cfg.DBPassword {
+		if err := changeDBPassword(ctx, pg, in.DBPassword); err != nil {
+			return err
+		}
+		pg.password, cfg.DBPassword = in.DBPassword, in.DBPassword
+		if err := saveLocalConfig(base, cfg); err != nil {
+			return err
+		}
+		log.Println("Database password changed.")
+	}
+
+	if db, err = pgxpool.New(ctx, pg.dsn("manpower")); err != nil {
+		return err
+	}
+	defer db.Close()
+	if err := runMigrations(ctx); err != nil {
+		return err
+	}
+	if in.AdminEmail != "" {
+		hash, err := bcrypt.GenerateFromPassword([]byte(in.AdminPassword), bcrypt.DefaultCost)
+		if err != nil {
+			return err
+		}
+		_, err = db.Exec(ctx, `UPDATE users SET name = $1, email = $2, password_hash = $3, is_active = TRUE, updated_at = now()
+			WHERE id = (SELECT min(id) FROM users WHERE role = 'Super Admin')`, in.AdminName, in.AdminEmail, string(hash))
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) && pe.Code == "23505" {
+			return fmt.Errorf("the email %s is already used by another user", in.AdminEmail)
+		} else if err != nil {
+			return err
+		}
+		log.Println("Administrator account set:", in.AdminEmail)
+	}
+	// Demo logins that still use the published password are switched off.
+	if err := disableDefaultLogins(ctx); err != nil {
+		return err
+	}
+	if in.RemoveSamples {
+		if err := removeDocs(ctx, "candidate_id IN (SELECT id FROM candidates WHERE passport_no = ANY($1))", samplePassports); err != nil {
+			return err
+		}
+		if _, err := db.Exec(ctx, `DELETE FROM candidates WHERE passport_no = ANY($1)`, samplePassports); err != nil {
+			return err
+		}
+		if _, err := db.Exec(ctx, `DELETE FROM module_records WHERE title = ANY($1)`, sampleRecordTitles); err != nil {
+			return err
+		}
+		log.Println("Sample data removed.")
+	}
+	log.Println("Setup complete.")
+	return nil
+}
+
+func (in *setupInput) validate() error {
+	for _, v := range []string{in.AdminName, in.AdminEmail, in.AdminPassword, in.DBPassword, in.Port} {
+		for _, r := range v {
+			if r < 32 {
+				return errors.New("settings must not contain control characters")
+			}
+		}
+	}
+	if in.AdminEmail != "" || in.AdminPassword != "" {
+		if a, err := mail.ParseAddress(in.AdminEmail); err != nil || a.Address != in.AdminEmail {
+			return errors.New("administrator email is not valid")
+		}
+		if len(in.AdminPassword) < 8 || len(in.AdminPassword) > 72 {
+			return errors.New("administrator password must be 8-72 characters")
+		}
+		if in.AdminName == "" {
+			in.AdminName = "Administrator"
+		}
+	}
+	if in.DBPassword != "" && (len(in.DBPassword) < 8 || len(in.DBPassword) > 100) {
+		return errors.New("database password must be 8-100 characters")
+	}
+	if in.Port != "" {
+		if n, err := strconv.Atoi(in.Port); err != nil || n < 1 || n > 65535 {
+			return errors.New("port must be a number from 1 to 65535")
+		}
+	}
+	return nil
+}
+
+func changeDBPassword(ctx context.Context, pg *bundledPG, pw string) error {
+	conn, err := pgx.Connect(ctx, pg.dsn("postgres"))
+	if err != nil {
+		return err
+	}
+	defer conn.Close(ctx)
+	var stmt string // ALTER ROLE takes no parameters: let PostgreSQL quote the literal
+	if err := conn.QueryRow(ctx, `SELECT format('ALTER ROLE manpower PASSWORD %L', $1::text)`, pw).Scan(&stmt); err != nil {
+		return err
+	}
+	_, err = conn.Exec(ctx, stmt)
+	return err
+}
+
+func disableDefaultLogins(ctx context.Context) error {
+	rows, err := db.Query(ctx, `SELECT id, password_hash FROM users WHERE is_active AND role <> 'Super Admin'`)
+	if err != nil {
+		return err
+	}
+	var ids []int
+	for rows.Next() {
+		var id int
+		var hash string
+		if err := rows.Scan(&id, &hash); err != nil {
+			rows.Close()
+			return err
+		}
+		if bcrypt.CompareHashAndPassword([]byte(hash), []byte("admin123")) == nil {
+			ids = append(ids, id)
+		}
+	}
+	rows.Close()
+	if len(ids) > 0 {
+		if _, err := db.Exec(ctx, `UPDATE users SET is_active = FALSE WHERE id = ANY($1)`, ids); err != nil {
+			return err
+		}
+		log.Printf("Switched off %d demo login(s) that still used the default password.", len(ids))
+	}
+	return nil
+}
+
+// usesDefaultAdmin reports whether the published demo login still works (shown as a hint at start-up).
+func usesDefaultAdmin(ctx context.Context) bool {
+	var hash string
+	if db.QueryRow(ctx, `SELECT password_hash FROM users WHERE lower(email) = 'admin@manpower.local' AND is_active`).Scan(&hash) != nil {
+		return false
+	}
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte("admin123")) == nil
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }

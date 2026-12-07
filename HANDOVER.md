@@ -22,29 +22,32 @@ cd ManpowerCRM
 
 To get later updates: `git pull`.
 
-## 3. Install on Windows: easiest (no Docker, no commands)
+## 3. Install on Windows: the installer (recommended)
 
-The **Windows package** is one ZIP file with everything inside: the CRM, its own database and the web app. Nothing else needs to be installed.
+`ManpowerCRM-Setup.exe` is a normal Windows installer (about 31 MB). It contains the CRM, its own PostgreSQL database and the web app. The client needs nothing else: no Docker, no PowerShell, no commands.
 
-**Developer: build the ZIP** (on a PC with Go, Node.js and PostgreSQL 16 installed): double-click `build-windows-package.bat`. It creates `release\ManpowerCRM-Windows.zip` (about 50 MB). Give that file to the client, for example through Google Drive or as a GitHub Release attachment. It is not stored in git.
+**Developer: build it** on a PC with Go, Node.js, PostgreSQL 16 and Inno Setup 6 (`winget install JRSoftware.InnoSetup`): double-click `build-windows-package.bat`, or run `build-windows-package.bat 1.1.0` to set the version. It creates `release\ManpowerCRM-Setup.exe`.
 
-**Publish it on GitHub** (once per version): on github.com open the repository → **Releases → Draft a new release** → tag e.g. `v1.0.0` → attach **both** files from the `release` folder: `ManpowerCRM-Windows.zip` and `Install-ManpowerCRM.bat` → **Publish release**.
+**Publish it on GitHub** (once per version): github.com → repository → **Releases → Draft a new release** → tag e.g. `v1.0.0` → attach **`ManpowerCRM-Setup.exe`** → wait until the upload finishes → **Publish release**.
 
-**Client: get it from GitHub, the easiest way.** On the client PC, open **https://github.com/jobaid/ManpowerCRM/releases/latest** in a browser, download **`Install-ManpowerCRM.bat`** and double-click it ("Windows protected your PC" → **More info → Run anyway**). It downloads the latest ZIP, installs it to `C:\ManpowerCRM`, adds a **Manpower CRM** shortcut on the Desktop and starts the CRM. **To update later:** close the CRM and double-click `C:\ManpowerCRM\Install-ManpowerCRM.bat`. It installs the newest release and keeps all data and backups. The one-click download needs the repository to be **public**. For a private repository, the client signs in to GitHub, downloads the ZIP from the Releases page and extracts it to `C:\` as below.
+**Client: install.**
+1. Open **https://github.com/jobaid/ManpowerCRM/releases/latest**, download **`ManpowerCRM-Setup.exe`** and run it. "Windows protected your PC" → **More info → Run anyway** (the installer is not code-signed). Click **Yes** when Windows asks for administrator permission.
+2. Follow the wizard:
+   - **Install folder:** keep `C:\ManpowerCRM`.
+   - **Administrator account:** full name, login email and password (at least 8 characters) for the Super Admin. This replaces the demo login. The demo users `hr@` and `accounts@manpower.local` are switched off while they still have the default password.
+   - **Database and network:** leave the database password empty to get a strong generated one (recommended), or type your own. The web port defaults to 8080.
+   - **Options:** Desktop shortcut, start automatically with Windows, a Windows Firewall rule so other office PCs can connect, and *Start with an empty database* (removes the 3 sample candidates).
+3. Click **Install**, then **Finish** with *Start Manpower CRM now* ticked. The browser opens the CRM. Log in with the administrator account you just created.
 
-**Client: install manually from the ZIP.** The same steps are in `README-FIRST.txt` inside the ZIP.
-1. Right-click the ZIP → **Extract All…** → change the folder to **`C:\`**. The ZIP contains a `ManpowerCRM` folder, so this creates `C:\ManpowerCRM\ManpowerCRM.exe`. Do not use Desktop, Documents or OneDrive.
-2. Double-click **`ManpowerCRM.exe`**.
-   - "Windows protected your PC" → **More info → Run anyway** (the program is not code-signed).
-   - Windows Firewall → tick **Private networks** → **Allow** (lets other office PCs connect).
-3. The first start takes up to a minute. The browser opens at `http://localhost:8080`. **Keep the black window open**; closing it stops the CRM.
-4. Other office PCs open `http://<this PC's IP address>:8080`.
-5. Double-click **`Start with Windows.bat`** once so the CRM starts by itself at sign-in.
-6. **Backups:** double-click **`Backup.bat`**. Each run creates a dated folder in `backups` (database and uploaded files). Copy it to a USB drive or cloud storage. **Restore:** close the CRM, drag a backup folder onto **`Restore.bat`** and type `YES`.
+**Every day:** start it from the **Manpower CRM** Desktop shortcut or the Start menu (or it starts by itself if that option was chosen). **Keep the black window open**; closing it stops the CRM. Other office PCs open `http://<this PC's IP address>:<port>`.
 
-All data lives in `C:\ManpowerCRM\data` (database, uploads and the generated settings in `config.json`). To move to a new PC, close the CRM and copy the whole `C:\ManpowerCRM` folder. To install a new version, close the CRM, replace everything **except** the `data` and `backups` folders, and start it again. Database changes apply automatically.
+**Update to a new version:** run the new `ManpowerCRM-Setup.exe`. It closes the CRM, keeps all data and backups, and applies database changes. Leave the account and database fields **empty** to keep the current login and password, or fill them in to change them (this is also how to change the database password later).
 
-The secrets (`JWT_SECRET`, database password) are generated randomly on first run and stored in `data\config.json`. The database listens only on this PC (port 54329). To use a different web port, change `"port"` in `data\config.json`.
+**Uninstall:** Start menu → **Uninstall Manpower CRM** (or Windows Settings → Apps). It asks whether to delete the data. The answer defaults to **No**, which keeps `C:\ManpowerCRM\data` for a later reinstall.
+
+**Backups:** Start menu → **Back up Manpower CRM** creates a dated folder in `C:\ManpowerCRM\backups` (database and uploaded files). Copy it to a USB drive or cloud storage. **Restore:** close the CRM, then drag a backup folder onto `C:\ManpowerCRM\Restore.bat` and type `YES`.
+
+All data lives in `C:\ManpowerCRM\data`: the database, uploads and `config.json` with the generated secrets. If installation reports a problem, the details are in `data\setup.log`. The database listens only on this PC (port 54329).
 
 ## 3b. Install with Docker (servers, Linux, IT-managed setups)
 
@@ -68,7 +71,7 @@ The database, uploaded files and settings are stored in Docker volumes (`pgdata`
 
 **Update to a new version:** `git pull` then `docker compose up -d --build`. Database changes are applied automatically on start.
 
-## 3c. Docker on a fresh Windows PC (only if you prefer Docker over the package in section 3)
+## 3c. Docker on a fresh Windows PC (only if you prefer Docker over the installer in section 3)
 
 For a new Windows 10 (22H2) or Windows 11 64-bit PC with at least 8 GB RAM. Run the commands in **PowerShell**.
 
@@ -133,7 +136,7 @@ Restore the database: `cmd /c "docker compose exec -T db psql -U manpower manpow
 
 ## 4. First-day checklist (do this before real use)
 
-- [ ] Docker setups only: `.env` created with your own `JWT_SECRET` and `POSTGRES_PASSWORD` (section 3b). The Windows package generates these itself.
+- [ ] Docker setups only: `.env` created with your own `JWT_SECRET` and `POSTGRES_PASSWORD` (section 3b). The Windows installer creates the secrets and the administrator account itself.
 - [ ] Log in as `admin@manpower.local` / `admin123`, open **Settings → My account** and change the email and password.
 - [ ] Do the same for `hr@manpower.local` and `accounts@manpower.local` (log in as each), or stop using them.
 - [ ] **Settings → Agency profile**: upload your logo and enter agency name, licence number, address, phone and email. These appear on every invoice, estimate and report.
@@ -190,6 +193,9 @@ Keep backups off the server (another disk or cloud storage), and test a restore 
 | What | Where |
 |---|---|
 | API routes, validation, uploads | `backend/main.go` |
+| Windows package mode (bundled database, first-run setup, backup/restore, installer `setup` step) | `backend/bundled.go` |
+| Windows installer (wizard pages, shortcuts, firewall, update/uninstall) | `windows/ManpowerCRM.iss` |
+| Build the installer | `build-windows-package.bat` |
 | Database schema and changes | `backend/migrations/001–005_*.sql` (each runs once, tracked in `schema_migrations`) |
 | Main screens, candidate profile, module forms | `frontend/src/App.tsx` |
 | 360° dashboard and management report | `frontend/src/Insights.tsx` |
