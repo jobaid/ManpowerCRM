@@ -34,7 +34,6 @@ input, select, textarea { font-family: inherit; width: 100%; padding: 9px 11px; 
 .login h1 { margin-top: 0; font-size: 22px; }
 .login label { display: block; font-size: 13px; margin: 12px 0 5px; color: #475069; }
 .error { background: #fee2e2; color: #991b1b; padding: 9px 12px; border-radius: 9px; font-size: 13px; margin-top: 12px; }
-.demo-note { background: #fef3c7; color: #92400e; padding: 10px 14px; border-radius: 10px; font-size: 13px; margin-bottom: 16px; }
 @media (max-width: 800px) { .sidebar { display: none; } .main { margin-left: 0; padding: 18px; } }
 @media print { .sidebar, .topbar .btn, .no-print { display: none !important; } .main { margin: 0; } }
 /* global search */

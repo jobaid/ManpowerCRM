@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { PrintDoc, DocSpec } from './PrintDoc'
 import { SettingsPage } from './Settings'
 import { Dashboard360, ManagementReport, downloadCSV, payStatus, taka } from './Insights'
-import { api, Candidate, Doc, Profile, Rec, SearchHit, STAGES, demoCandidates, demoRecords, setToken, errMsg, fileUrl, uploadDoc } from './api'
+import { api, Candidate, Doc, Profile, Rec, SearchHit, STAGES, SERVER_DOWN, setToken, errMsg, fileUrl, uploadDoc } from './api'
 
 const emptyCand: Partial<Candidate> = { full_name: '', passport_no: '', passport_expiry: '', nid: '', dob: '', phone: '', address: '', district: '', country: '', trade: '', agent: '', photo_url: '', stage: 'Registered', grade_score: 0, grade_result: 'Pending', remarks: '', candidate_type: 'Own', contract_amount: 0 }
 const emptyRec: Partial<Rec> = { title: '', candidate: '', candidate_id: 0, invoice_id: 0, status: '', date: '', amount: 0, notes: '' }
@@ -53,7 +53,7 @@ export default function App() {
   const [user, setUser] = useState<any>(() => { try { return JSON.parse(localStorage.getItem('user') || 'null') } catch { return null } })
   const [page, setPage] = useState(() => profileIdFromUrl() ? 'profile' : 'dashboard')
   const [profileId, setProfileId] = useState(profileIdFromUrl)
-  const [offline, setOffline] = useState(false)
+  const [loadErr, setLoadErr] = useState('')
   const [candidates, setCandidates] = useState<Candidate[]>([])
   const [records, setRecords] = useState<Rec[]>([])
   const [search, setSearch] = useState('')
@@ -74,8 +74,8 @@ export default function App() {
   async function loadAll() {
     try {
       const [c, recs] = await Promise.all([api.candidates(), api.records(MODULES.map(m => m.key).join(','))])
-      setCandidates(c); setRecords(recs); setOffline(false)
-    } catch { setCandidates(demoCandidates); setRecords(demoRecords); setOffline(true) }
+      setCandidates(c); setRecords(recs); setLoadErr('')
+    } catch (e) { setLoadErr(errMsg(e)) }
     setLoaded(true)
   }
   useEffect(() => { if (user) loadAll() }, [user])
@@ -102,25 +102,18 @@ export default function App() {
       const saved: Candidate = editing ? await api.updateCandidate(editing, form) : await api.createCandidate(form)
       setCandidates(editing ? candidates.map(c => c.id === editing ? saved : c) : [saved, ...candidates])
       if (photo) await uploadDoc(`/api/candidates/${saved.id}/documents`, photo, { module: 'general', doc_type: 'photo' }, () => {}).catch(err => setCandErr('Saved, but photo upload failed: ' + errMsg(err)))
-    } catch (err) {
-      if (!offline) { setCandErr(errMsg(err)); return }
-      if (editing) setCandidates(candidates.map(c => c.id === editing ? { ...(c as any), ...form, id: editing } as Candidate : c))
-      else setCandidates([{ ...(form as Candidate), id: Date.now(), created_at: new Date().toISOString().slice(0, 10) }, ...candidates])
-    }
+    } catch (err) { setCandErr(errMsg(err)); return }
     setForm(emptyCand); setPhoto(null); setEditing(null)
   }
   async function advance(id: number) {
     try { const u = await api.advance(id); setCandidates(candidates.map(c => c.id === id ? u : c)) }
-    catch { setCandidates(candidates.map(c => { if (c.id !== id) return c; const i = STAGES.indexOf(c.stage); return { ...c, stage: STAGES[Math.min(i + 1, STAGES.length - 1)] } })) }
+    catch (e) { alert(errMsg(e)) }
   }
   async function saveRecord(e: React.FormEvent) {
     e.preventDefault(); setRecErr('')
     const payload = { ...recForm, module: page, status: recForm.status || module!.statuses[0], ...(page === 'receipt' ? { method: recForm.method || 'Cash' } : {}) }
     try { const n = await api.createRecord(payload); setRecords([n, ...records]) }
-    catch (err) {
-      if (!offline) { setRecErr(errMsg(err)); return }
-      setRecords([{ ...(payload as Rec), id: Date.now() }, ...records])
-    }
+    catch (err) { setRecErr(errMsg(err)); return }
     setRecForm(emptyRec)
   }
 
@@ -142,10 +135,10 @@ export default function App() {
       </aside>
 
       <main className="main">
-        <GlobalSearch onOpen={openProfile} fallback={candidates} />
-        {offline && <div className="demo-note">Demo mode — Go backend is not connected, showing sample data. Start the backend (see README) for live data. All buttons still work locally.</div>}
+        <GlobalSearch onOpen={openProfile} />
+        {loadErr && <div className="error" role="alert" style={{ marginBottom: 16 }}>{loadErr} <button className="btn light small" onClick={loadAll}>Try again</button></div>}
 
-        {page === 'profile' && <ProfilePage id={profileId} demo={{ candidates, records }} onBack={() => go('candidates')} onChanged={loadAll} onPrint={setDoc} />}
+        {page === 'profile' && <ProfilePage id={profileId} onBack={() => go('candidates')} onChanged={loadAll} onPrint={setDoc} />}
         {doc && <PrintDoc spec={doc} onClose={() => setDoc(null)} />}
 
         {page === 'dashboard' && <Dashboard360 candidates={candidates} records={records} loaded={loaded} onOpen={openProfile} onGo={go} />}
@@ -182,7 +175,7 @@ export default function App() {
           </div>
           <div className="panel"><CandTable rows={filteredCandidates} loading={!loaded} showGrade={page === 'grading'} onAdvance={advance} onOpen={openProfile}
             onEdit={(c) => { setEditing(c.id); setForm(c); window.scrollTo({ top: 0, behavior: 'smooth' }) }}
-            onDelete={async (id) => { if (!confirm('Delete this candidate and ALL linked records and files?')) return; try { await api.deleteCandidate(id) } catch {} setCandidates(candidates.filter(c => c.id !== id)) }} /></div>
+            onDelete={async (id) => { if (!confirm('Delete this candidate and ALL linked records and files?')) return; try { await api.deleteCandidate(id); setCandidates(candidates.filter(c => c.id !== id)) } catch (e) { alert(errMsg(e)) } }} /></div>
         </>}
 
         {module && <>
@@ -211,7 +204,7 @@ export default function App() {
               <td><span className={badge(r.status)}>{r.status}</span></td><td>{r.date}</td><td>{r.amount ? '৳' + (+r.amount).toLocaleString() : '—'}</td>
               <td><div className="row">{page === 'invoice' && <button className="btn light small" onClick={() => setDoc({ kind: 'invoice', invoice: r, candidate: candidates.find(c => c.id === r.candidate_id), receipts: records.filter(x => x.module === 'receipt' && x.invoice_id === r.id) })}>🖨 Print</button>}
                 {LINKED.includes(page) && <button className="btn light small" aria-expanded={filesFor === r.id} onClick={() => setFilesFor(filesFor === r.id ? null : r.id)}>Files</button>}
-                <button className="btn danger small" onClick={async () => { try { await api.deleteRecord(r.module, r.id) } catch {} setRecords(records.filter(x => x !== r)) }}>Delete</button></div></td></tr>
+                <button className="btn danger small" onClick={async () => { try { await api.deleteRecord(r.module, r.id); setRecords(records.filter(x => x !== r)) } catch (e) { alert(errMsg(e)) } }}>Delete</button></div></td></tr>
               {filesFor === r.id && <tr><td colSpan={6}><RecordDocs module={page} recordId={r.id} /></td></tr>}</Fragment>)}
             {!pageRecords.length && <tr><td colSpan={6} className="muted">{loaded ? 'No records yet — add the first one above.' : 'Loading…'}</td></tr>}
           </tbody></table>
@@ -241,7 +234,7 @@ function CandidatePicker({ candidates, value, onChange, required }: { candidates
   </label>
 }
 
-function GlobalSearch({ onOpen, fallback }: { onOpen: (id: number) => void; fallback: Candidate[] }) {
+function GlobalSearch({ onOpen }: { onOpen: (id: number) => void }) {
   const [q, setQ] = useState('')
   const [dob, setDob] = useState('')
   const [hits, setHits] = useState<SearchHit[]>([])
@@ -254,11 +247,7 @@ function GlobalSearch({ onOpen, fallback }: { onOpen: (id: number) => void; fall
       const params: Record<string, string> = {}
       if (term) params.q = term
       if (dob) params.dob = dob
-      api.search(params).then(h => !stale && setHits(h)).catch(() => {
-        // demo mode: search the loaded sample candidates
-        const s = term.toLowerCase()
-        if (!stale) setHits(fallback.filter(c => (!s || (c.full_name + c.phone + c.passport_no).toLowerCase().includes(s)) && (!dob || c.dob === dob)).map(c => ({ ...c, counts: {} })))
-      })
+      api.search(params).then(h => !stale && setHits(h)).catch(() => !stale && setHits([]))
       setOpen(true)
     }, 250)
     return () => { stale = true; clearTimeout(t) }
@@ -280,20 +269,14 @@ function GlobalSearch({ onOpen, fallback }: { onOpen: (id: number) => void; fall
   </div>
 }
 
-function ProfilePage({ id, demo, onBack, onChanged, onPrint }: { id: number; demo: { candidates: Candidate[]; records: Rec[] }; onBack: () => void; onChanged: () => void; onPrint: (d: DocSpec) => void }) {
+function ProfilePage({ id, onBack, onChanged, onPrint }: { id: number; onBack: () => void; onChanged: () => void; onPrint: (d: DocSpec) => void }) {
   const [paying, setPaying] = useState(false)
   const [p, setP] = useState<Profile | null>(null)
   const [err, setErr] = useState('')
   const [tab, setTab] = useState('overview')
   const [filesFor, setFilesFor] = useState<number | null>(null)
-  const load = () => api.profile(id).then(setP).catch(e => {
-    if (!(e instanceof TypeError)) return setErr(errMsg(e))
-    const candidate = demo.candidates.find(c => c.id === id) // backend offline: build from demo data
-    if (!candidate) return setErr('Candidate not found')
-    const of = (m: string) => demo.records.filter(r => r.module === m && r.candidate_id === id)
-    setP({ candidate, medical: of('medical'), police_clearances: of('police'), okala: of('okala'), visas: of('visa'), flights: of('flight'), invoices: of('invoice'), receipts: of('receipt'), documents: [] })
-  })
-  useEffect(() => { setP(null); setErr(''); setTab('overview'); setFilesFor(null); setPaying(false); load() }, [id, demo.candidates.length])
+  const load = () => api.profile(id).then(setP).catch(e => setErr(errMsg(e)))
+  useEffect(() => { setP(null); setErr(''); setTab('overview'); setFilesFor(null); setPaying(false); load() }, [id])
 
   if (err) return <div className="panel"><div className="error">{err}</div><button className="btn light" style={{ marginTop: 12 }} onClick={onBack}>← Back to candidates</button></div>
   if (!p) return <div className="panel muted">Loading profile…</div>
@@ -352,7 +335,7 @@ function PaymentForm({ p, onDone, onCancel }: { p: Profile; onDone: () => void; 
   async function submit(e: React.FormEvent) {
     e.preventDefault(); setErr(''); setBusy(true)
     try { await api.createRecord({ ...f, module: 'receipt', candidate_id: c.id }); onDone() }
-    catch (e) { setErr(e instanceof TypeError ? 'Backend is not running — payments cannot be posted in demo mode.' : errMsg(e)) }
+    catch (e) { setErr(errMsg(e)) }
     finally { setBusy(false) }
   }
   return <form className="panel no-print" onSubmit={submit}>
@@ -461,7 +444,7 @@ function CandTable({ rows, onAdvance, onEdit, onDelete, onOpen, showGrade, loadi
 function UsersPage() {
   const [users, setUsers] = useState<any[]>([])
   const [err, setErr] = useState('')
-  useEffect(() => { api.users().then(setUsers).catch(e => setErr(e instanceof TypeError ? 'Cannot reach the Manpower CRM server.' : errMsg(e))) }, [])
+  useEffect(() => { api.users().then(setUsers).catch(e => setErr(errMsg(e))) }, [])
   return <><div className="topbar"><h2>Users & Roles</h2></div><div className="panel"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Permissions</th></tr></thead><tbody>
     {users.map(u => <tr key={u.id}><td>{u.name}</td><td>{u.email}</td><td><span className="badge">{u.role}</span></td><td className="muted">{u.role === 'Super Admin' ? 'All modules — full access' : u.role === 'Accounts Officer' ? 'Finance, Accounts, Reports' : 'Candidates, Processing, HRM'}</td></tr>)}
   </tbody></table>{err && <div className="error">{err}</div>}<p className="muted">Each user changes their own email and password in Settings → My account.</p></div></>
@@ -475,7 +458,7 @@ function Login({ onLogin }: { onLogin: (u: any) => void }) {
     e.preventDefault()
     try { const d = await api.login(email, password); setToken(d.token); localStorage.setItem('user', JSON.stringify(d.user)); onLogin(d.user) }
     catch (e) {
-      setErr(e instanceof TypeError ? 'Cannot reach the Manpower CRM server. Make sure Manpower CRM is running on the main computer.' : 'Invalid email or password.')
+      setErr(e instanceof TypeError ? SERVER_DOWN : 'Invalid email or password.')
     }
   }
   return <div className="login"><form className="box" onSubmit={submit}><h1>Manpower ERP</h1><p className="muted">Overseas Recruitment Management System</p>

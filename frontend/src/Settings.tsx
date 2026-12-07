@@ -3,7 +3,7 @@ import { api, Company, errMsg, fileUrl, setCompanyCache, uploadDoc } from './api
 
 type User = { id: number; name: string; email: string; role: string }
 type Msg = { ok: boolean; text: string } | null
-const failText = (e: unknown) => e instanceof TypeError ? 'Backend is not running — settings cannot be saved in demo mode.' : errMsg(e)
+const failText = errMsg
 
 export function SettingsPage({ user, onUserChange }: { user: User; onUserChange: (u: User) => void }) {
   return <>

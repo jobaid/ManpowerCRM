@@ -44,6 +44,10 @@ async function req(path: string, opts: RequestInit = {}) {
     ...opts,
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(opts.headers || {}) },
   })
+  if (res.status >= 502 && res.status <= 504) throw new TypeError('server unreachable') // proxy up, CRM server down
+  if (res.status === 401) { // login expired or revoked: back to the login page
+    localStorage.removeItem('token'); localStorage.removeItem('user'); location.reload()
+  }
   if (!res.ok) throw new Error(await res.text())
   return res.json()
 }
@@ -51,6 +55,7 @@ async function req(path: string, opts: RequestInit = {}) {
 export const api = {
   login: async (email: string, password: string) => {
     const res = await fetch(API + '/api/auth/login', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, password }) })
+    if (res.status >= 500) throw new TypeError('server unreachable') // login itself never answers 5xx: a proxy reports the server down
     if (!res.ok) throw new Error('Invalid email or password')
     return res.json()
   },
@@ -75,7 +80,9 @@ export const api = {
 }
 
 // Error bodies are {"error": "..."}; show just the message.
+export const SERVER_DOWN = 'Cannot reach the Manpower CRM server. Make sure Manpower CRM is running on the main computer.'
 export function errMsg(e: unknown) {
+  if (e instanceof TypeError) return SERVER_DOWN // fetch failed: no connection to the server
   const m = e instanceof Error ? e.message : String(e)
   try { return JSON.parse(m).error || m } catch { return m }
 }
@@ -103,18 +110,4 @@ export function uploadDoc<T = Doc>(path: string, file: File, fields: Record<stri
   })
 }
 
-// Demo data used automatically when the Go backend is not running,
-// so `npm run dev` alone still shows a working app in VS Code.
-export const demoCandidates: Candidate[] = [
-  { id: 1, full_name: 'Md Rahim Uddin', passport_no: 'A01234567', passport_expiry: '2030-05-01', nid: '1234567890', dob: '1995-03-12', phone: '01711000001', address: '', district: 'Dhaka', country: 'Saudi Arabia', trade: 'Electrician', agent: 'Dhaka Agent', photo_url: '', stage: 'Medical', grade_score: 88, grade_result: 'Selected', remarks: '', created_at: '2026-12-04', candidate_type: 'Own', contract_amount: 150000, paid_amount: 100000 },
-  { id: 2, full_name: 'Md Karim Sheikh', passport_no: 'A07654321', passport_expiry: '2029-11-20', nid: '2234567890', dob: '1993-07-04', phone: '01711000002', address: '', district: 'Chattogram', country: 'Malaysia', trade: 'Welder', agent: 'CTG Agent', photo_url: '', stage: 'Visa', grade_score: 82, grade_result: 'Selected', remarks: '', created_at: '2026-12-04', candidate_type: 'Own', contract_amount: 180000, paid_amount: 0 },
-  { id: 3, full_name: 'Abdul Malek', passport_no: 'B01112223', passport_expiry: '2031-01-15', nid: '3234567890', dob: '1998-01-25', phone: '01711000003', address: '', district: 'Sylhet', country: 'Qatar', trade: 'Plumber', agent: 'Sylhet Agent', photo_url: '', stage: 'Registered', grade_score: 0, grade_result: 'Pending', remarks: '', created_at: '2026-12-04', candidate_type: 'Agent', contract_amount: 0, paid_amount: 0 },
-]
-export const demoRecords: Rec[] = [
-  { id: 1, module: 'delegate', title: 'Al Noor Recruitment — Demand #101', candidate_id: 1, candidate: 'Md Rahim Uddin', status: 'Approved', date: '2026-12-04', amount: 0, notes: '', created_at: '' },
-  { id: 2, module: 'medical', title: 'Ibn Sina Medical Center', candidate_id: 1, candidate: 'Md Rahim Uddin', status: 'Fit', date: '2026-12-04', amount: 0, notes: '', created_at: '' },
-  { id: 3, module: 'visa', title: 'Visa #V-99881', candidate_id: 2, candidate: 'Md Karim Sheikh', status: 'Approved', date: '2026-12-04', amount: 0, notes: '', created_at: '' },
-  { id: 6, module: 'invoice', title: 'INV-1001 — Al Noor Recruitment', candidate_id: 1, candidate: 'Md Rahim Uddin', status: 'Partial', date: '2026-12-04', amount: 150000, notes: '', created_at: '' },
-  { id: 7, module: 'receipt', title: 'RCT-1001 — Bank transfer', candidate_id: 1, candidate: 'Md Rahim Uddin', status: 'Received', date: '2026-12-04', amount: 100000, notes: '', created_at: '' },
-]
 export const STAGES = ['Registered', 'Primary Grading', 'Delegate Approval', 'Medical', 'Police Clearance', 'Okala', 'Visa', 'Manpower Clearance', 'Flight', 'Departed']
